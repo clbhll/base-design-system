@@ -33,18 +33,23 @@ export function App() {
   // An overlay opened from a card owns a history entry, so closing it goes back;
   // one reached by a deep link has none to return to and is replaced with the grid.
   const openedFromCard = useRef(false);
+  // However the overlay closes (Close, Escape, or browser Back), focus returns to its card.
+  const previousComponent = useRef(route.component);
   useEffect(() => {
-    if (!route.component) openedFromCard.current = false;
+    const closed = previousComponent.current;
+    previousComponent.current = route.component;
+    if (route.component) return;
+    openedFromCard.current = false;
+    if (closed) document.getElementById(cardButtonId(closed))?.focus();
   }, [route.component]);
 
-  function closeOverlay(component: string) {
+  function closeOverlay() {
     if (openedFromCard.current) {
       openedFromCard.current = false;
       window.history.back();
     } else {
       navigate({ category: category.id }, { replace: true });
     }
-    document.getElementById(cardButtonId(component))?.focus();
   }
 
   return (
@@ -109,7 +114,7 @@ export function App() {
           <ComponentOverlay
             component={openComponent}
             key={openComponent.id}
-            onClose={() => closeOverlay(openComponent.id)}
+            onClose={closeOverlay}
             onToastHost={setToastHost}
             surface={surface}
             theme={theme}

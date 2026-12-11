@@ -157,6 +157,22 @@ describe("component grid", () => {
     expect(open).toHaveFocus();
   });
 
+  it("returns focus to the card when browser Back closes the overlay", async () => {
+    const user = userEvent.setup();
+    renderPath("/actions");
+
+    await user.click(screen.getByRole("button", { name: "Button Link" }));
+    overlay("Button Link").getByRole("button", { name: "Close" }).focus();
+
+    act(() => {
+      window.history.back();
+    });
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(window.location.hash).toBe("#/actions");
+    expect(screen.getByRole("button", { name: "Button Link" })).toHaveFocus();
+  });
+
   it("closes a deep-linked overlay by replacing its history entry", async () => {
     renderPath("/actions/button");
     const historyLength = window.history.length;
