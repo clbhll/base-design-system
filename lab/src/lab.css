@@ -320,9 +320,12 @@ body {
   min-height: 0;
 }
 
+/* Live toasts set --lab-toast-clearance so content can scroll above the stack. */
 .lab-overlay-surface {
   min-height: 0;
+  padding-bottom: var(--lab-toast-clearance, 0px);
   overflow-y: auto;
+  scroll-padding-bottom: var(--lab-toast-clearance, 0px);
 }
 
 .lab-band {
@@ -877,12 +880,18 @@ body {
   /* Stacked sections scroll together; grid rows here would shrink to the 0 min-height. */
   .lab-overlay-body {
     display: block;
+    padding-bottom: var(--lab-toast-clearance, 0px);
     overflow-y: auto;
+    scroll-padding-bottom: var(--lab-toast-clearance, 0px);
   }
 
   .lab-overlay-surface,
   .lab-inspector {
     overflow: visible;
+  }
+
+  .lab-overlay-surface {
+    padding-bottom: 0;
   }
 
   .lab-inspector {
