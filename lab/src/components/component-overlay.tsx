@@ -1,6 +1,6 @@
 import { BASE_THEME_ATTRIBUTE, type BaseTheme } from "@calebhill/base";
 import { easingConfigs } from "@calebhill/animations";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { LabComponent } from "../catalog-types";
 import { Band } from "./band";
@@ -8,6 +8,7 @@ import { cardId } from "./card";
 import { Inspector } from "./inspector";
 import { StatusTag } from "./status-tag";
 import type { LabSurface } from "./surface-control";
+import { useToastClearance } from "./toast-clearance";
 
 const expandEase = `cubic-bezier(${(easingConfigs.general.ease as number[]).join(", ")})`;
 
@@ -52,6 +53,15 @@ export function ComponentOverlay({
   const dialog = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const titleId = `lab-overlay-${id}-title`;
+  const [toastHost, setToastHost] = useState<HTMLDivElement | null>(null);
+  const toastHostRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      setToastHost(element);
+      onToastHost(element);
+    },
+    [onToastHost],
+  );
+  useToastClearance(panel, toastHost);
 
   useEffect(() => {
     const element = dialog.current;
@@ -92,7 +102,7 @@ export function ComponentOverlay({
           <Inspector docs={docs} />
         </div>
         {/* Live notifications render here while the modal makes the rest of the page inert. */}
-        <div className="lab-overlay-toasts" ref={onToastHost} />
+        <div className="lab-overlay-toasts" ref={toastHostRef} />
       </div>
     </dialog>
   );
