@@ -2,7 +2,7 @@
 
 Status: approved in CLB-796. Delivery phases are CLB-797 through CLB-800.
 Phase 1 shipped in PR 20. Phase 2 onward was rewritten on 2026-12-11 for the
-card grid and detail overlay and is awaiting review.
+card grid and detail overlay; Caleb approved its proposals on 2026-12-12.
 
 ## Context
 
@@ -242,7 +242,8 @@ the one that receives the forwarded ref: `button.base-button`,
 `.base-toast`, and the ActionMenu trigger. The lab keeps this selector list
 next to the catalog, and a test fails if a `base-component:` stylesheet has no
 entry. Children such as icons are not separate targets in this pass.
-Foundations specimens follow the decision in Open questions.
+In Foundations, elements carrying `.base-type-*`, `.base-focus-ring`, or
+`.base-press` are targets; lab-built color swatches are not.
 
 **Inspector element view.** With nothing selected, the inspector says "Select
 an element to see its values" and lists the number of targets in view. With
@@ -258,6 +259,12 @@ a selection, it shows:
 | Border | width, radius, color |
 | Color | text, background |
 | Type | font-size, line-height, weight, letter-spacing |
+
+Below 900px, where the inspector otherwise stacks under the bands, the
+element view becomes a sheet pinned to the bottom of the overlay while
+Information mode is on: at most 45% of the overlay's height, scrolling inside,
+so a selection's values stay next to the element. The docs view keeps the
+stacked layout.
 
 Values are read from `getComputedStyle` and recomputed when the surface
 control changes, since Black switches the theme. Phase 3 adds the token
@@ -289,7 +296,10 @@ selection changes are not animated.
 ### Live toasts and portals
 
 Toasts from the Toast band render in the overlay's toast host, above the
-specimen surface. Turning Information mode on leaves visible toasts alone;
+specimen surface. A small fix lands before phase 2: while toasts are
+visible, the specimen surface gets bottom scroll padding equal to the toast
+stack's height, so live toasts no longer cover the Toast band's lower buttons
+or a selection. Turning Information mode on leaves visible toasts alone;
 they are not targets (the static Toast in the band is). Trigger specimens
 cannot open their portal surfaces while specimens are `inert`, so open Dialog
 and ActionMenu surfaces are inspected through phase 4's static specimens.
@@ -353,6 +363,10 @@ the iframe's position on the surface. Phase 3's resolver reads the frame
 document's style sheets. A visual replica of the open surface stays
 rejected, because it would stop rendering the production component.
 
+The Dialog and ActionMenu cards on the grid currently preview only their
+triggers (a button and a small "···" icon). Phase 4 replaces those previews
+with the same static frame specimen, scaled to fit the card and `inert`.
+
 ## Accessibility
 
 - The skip link is retained and targets the canvas.
@@ -404,7 +418,9 @@ Each phase is a separate PR that leaves the lab shippable.
    the element view.
 4. **Static overlays (CLB-800).** Frame route and iframe static specimens for
    Dialog and ActionMenu inside their detail overlays, with Information mode
-   reaching into the frame.
+   reaching into the frame, and the same frames as those cards' previews.
+
+A small lab fix for live toasts covering the Toast band ships before phase 2.
 
 ## Resolved decisions
 
@@ -418,27 +434,18 @@ Recorded in CLB-796 and CLB-797:
 - Components are picked from a card grid and reviewed in a modal detail
   overlay (approved 2026-10-17, shipped in PR 20).
 
+Approved by Caleb on 2026-12-12 for phase 2 onward:
+
+- Below 900px, Information mode pins the element view as a bottom sheet.
+- Foundations elements with `.base-type-*`, `.base-focus-ring`, or
+  `.base-press` are inspectable; lab swatches are not.
+- Live toasts covering the Toast band are fixed in a small PR before phase 2.
+- Phase 4's static frames also serve as the Dialog and ActionMenu card
+  previews.
+- Agentation stays outside the overlay. It sits under the modal's backdrop,
+  so it cannot annotate overlay content and cannot conflict with the capture
+  layer.
+
 ## Open questions
 
-For Caleb before phase 2 is built:
-
-1. **Narrow screens.** Below 900px the inspector stacks under the bands, so a
-   selection's values are far from the element. Proposal: in Information mode
-   only, the element view becomes a sheet pinned to the bottom of the overlay
-   (at most 45% of its height, scrolling inside).
-2. **Foundations.** Should Foundations specimens be inspectable? Proposal:
-   yes for elements carrying `.base-type-*`, `.base-focus-ring`, or
-   `.base-press`; no for lab-built swatches.
-3. **Live toasts covering the Toast band.** Live toasts sit at the bottom of
-   the overlay and can cover the band's lower buttons, and in Information mode
-   they would cover selections too. Proposal: fix it in a small PR before
-   phase 2 by giving the specimen surface bottom scroll padding equal to the
-   toast stack's height while toasts are visible.
-4. **ActionMenu and Dialog card previews.** Both cards show only a trigger
-   (a small "···" icon, a button). Proposal: in phase 4, the card preview
-   reuses the static frame specimen, scaled to fit and `inert`. Until then
-   they stay as they are.
-5. **Agentation.** The dev-only Agentation tool renders outside the modal
-   overlay, so it sits under the backdrop and cannot annotate overlay content.
-   It cannot conflict with the capture layer. Is that acceptable, or should it
-   be moved inside the overlay?
+None.
