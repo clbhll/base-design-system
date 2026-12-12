@@ -1,6 +1,8 @@
 # Base component canvas design
 
 Status: approved in CLB-796. Delivery phases are CLB-797 through CLB-800.
+Phase 1 shipped in PR 20. Phase 2 onward was rewritten on 2026-12-11 for the
+card grid and detail overlay; Caleb approved its proposals on 2026-12-12.
 
 ## Context
 
@@ -14,10 +16,11 @@ Comparing variants means scrolling between prose blocks, the theme control is
 repeated per specimen, and nothing exposes the rendered geometry or the tokens
 that produced it. Reviewing parity with Figma still requires browser devtools.
 
-This change replaces the documentation site with a component canvas: dense,
-visual bands of real components on a switchable surface, with a persistent
-inspector panel that carries the component's documentation and, when enabled,
-live dimensions and token annotations for any selected element.
+This change replaces the documentation site with a component canvas: a grid
+of component cards on a switchable surface, each opening a detail overlay with
+dense, visual bands of real components beside an inspector that carries the
+component's documentation and, when enabled, live dimensions and token
+annotations for any selected element.
 
 This supersedes the CLB-703 information architecture (sidebar plus one document
 per component). It keeps CLB-703's principles: executable examples rendered
@@ -34,11 +37,12 @@ tokens, or package artifact, so it needs no changeset and has no Figma impact.
 - Show every supported variant, size, and prop-driven state of a component
   side by side in labeled bands.
 - Provide one global surface control instead of a theme control per specimen.
-- Move status, import, props, and accessibility notes into an inspector panel
-  that follows the selected component.
-- Add an opt-in Information mode that selects individual rendered elements and
-  shows their live box model, layout values, and the `--base-*` tokens behind
-  them, with an on-canvas overlay.
+- Move status, import, props, and accessibility notes into an inspector in
+  each component's detail overlay.
+- Add an opt-in Information mode in the detail overlay that selects individual
+  rendered elements and shows their live box model, layout values, and the
+  `--base-*` tokens behind them, with a measurement layer drawn on the
+  specimens.
 - Keep every link to a component resolvable.
 - Keep the canvas keyboard operable, including element selection.
 
@@ -177,33 +181,73 @@ wrapped in try/catch.
 
 ## Inspector
 
-### Default mode (Information off)
+The inspector is the right-hand column of the detail overlay (stacked under
+the bands below 900px). It has two views, chosen by the Information toggle in
+the overlay header.
 
-The inspector lives in the detail overlay beside the bands. Specimens are
-fully interactive, and the inspector shows the component's summary, status,
-import statement, example, props, and accessibility notes.
+### Docs view (Information off)
+
+Specimens are fully interactive, and the inspector shows the component's
+summary, status, import statement, example, props, and accessibility notes.
+This is what phase 1 shipped.
 
 ### Information mode (Information on)
 
-Information mode turns the canvas into an element picker, like a devtools
-inspect mode:
+Information mode turns the overlay's specimen surface into an element picker,
+like a devtools inspect mode.
 
-- A transparent capture layer sits above the specimens and intercepts pointer
-  events, so clicking a Button selects it instead of activating it. Hover shows
-  a light outline and tag label.
-- For keyboard users, each inspectable specimen gets a focusable target in the
-  capture layer in DOM order ("Inspect Primary button"). Tab moves between
-  targets, Enter selects, and Escape clears the selection. The specimens
-  underneath are `inert` while the mode is on, so focus never lands on a
-  control that would act on Enter.
-- Turning Information off removes the capture layer and restores live
-  interaction. The component-docs view returns.
+```text
+Detail overlay, Information on
+┌────────────────────────────────────────────────────────────────────┐
+│ Button  Beta                              [Information]      Close │
+├──────────────────────────────────────────────┬─────────────────────┤
+│ Default size                                 │ Element             │
+│   button.base-button  120 × 40               │ button "Primary"    │
+│   ┌▨▨[  Primary  ]▨▨┐  [Secondary]           │ .base-button …      │
+│   └─────────────────┘                        │ Dimensions          │
+├──────────────────────────────────────────────┤ Layout · Padding …  │
+│ Icon size                                    │                     │
+└──────────────────────────────────────────────┴─────────────────────┘
+```
 
-The inspectable element is the component's root native element (the one that
-receives the forwarded ref). Children such as icons are not separate targets
-in the first pass.
+**Toggle.** An `aria-pressed` button labelled "Information" sits in the overlay
+header before Close. It is off whenever the lab loads, as CLB-796 decided.
+Once turned on, it stays on when the reviewer closes the overlay and opens
+another card, until it is turned off or the page reloads. It is not part of
+the URL. The grid has no toggle: card previews are `inert` thumbnails, not
+inspection targets.
 
-For the selected element, the inspector shows:
+**Scope.** Only the overlay's specimen surface is inspectable. The overlay
+header, the inspector, band labels, and the grid behind the modal are not.
+Everything Information mode draws lives inside the `<dialog>`, because content
+outside a modal dialog sits under its backdrop in the top layer.
+
+**Capture layer.** While the mode is on, the band specimens are `inert` and a
+transparent capture layer covers the specimen surface:
+
+- Pointer: hover draws a light outline and a tag label
+  (`button.base-button`); click selects. Clicking a Button selects it instead
+  of activating it.
+- Keyboard: the capture layer holds one focusable target per inspectable
+  element, in DOM order, each positioned over its element and named "Inspect
+  Primary button". Tab order inside the overlay is header (Information,
+  Close), capture targets, then inspector. Enter or Space selects.
+- Escape clears the selection. With nothing selected, Escape closes the
+  overlay as it does today. The overlay handles the dialog's `cancel` event
+  to tell the two apart.
+
+**Targets.** An inspectable element is a Base component's root native element,
+the one that receives the forwarded ref: `button.base-button`,
+`a.base-button`, `input.base-text-input-field`, `.base-progress-bar`,
+`.base-toast`, and the ActionMenu trigger. The lab keeps this selector list
+next to the catalog, and a test fails if a `base-component:` stylesheet has no
+entry. Children such as icons are not separate targets in this pass.
+In Foundations, elements carrying `.base-type-*`, `.base-focus-ring`, or
+`.base-press` are targets; lab-built color swatches are not.
+
+**Inspector element view.** With nothing selected, the inspector says "Select
+an element to see its values" and lists the number of targets in view. With
+a selection, it shows:
 
 | Section | Values |
 | --- | --- |
@@ -216,30 +260,51 @@ For the selected element, the inspector shows:
 | Color | text, background |
 | Type | font-size, line-height, weight, letter-spacing |
 
-Each value shows the rendered result and, when one exists, the token that
-produced it:
+Below 900px, where the inspector otherwise stacks under the bands, the
+element view becomes a sheet pinned to the bottom of the overlay while
+Information mode is on: at most 45% of the overlay's height, scrolling inside,
+so a selection's values stay next to the element. The docs view keeps the
+stacked layout.
 
-```text
-Padding right   20px   --base-ref-space-5
-Background      #111   --base-color-text-primary
-```
+Values are read from `getComputedStyle` and recomputed when the surface
+control changes, since Black switches the theme. Phase 3 adds the token
+column to these rows; phase 2 shows the rendered value only.
 
-### Overlay
+**Turning it off** removes the capture layer and measurement layer, lifts
+`inert`, clears the selection, and returns the docs view.
 
-While an element is selected in Information mode, a lab-owned layer above the
-canvas draws:
+### Measurement layer
+
+While an element is selected, a lab-owned layer draws on the specimen
+surface:
 
 - hatched padding regions and a tinted margin region;
 - the gap between flex children;
-- a compact label (`Padding 0 / 20 / 0 / 20 px`, `Margin 0 px`) anchored above
-  the element.
+- a compact label (`Padding 0 / 20 / 0 / 20 px`, `Margin 0 px`) above the
+  element, flipped below it when it would leave the surface.
 
-The overlay is positioned from `getBoundingClientRect` and computed padding
-and margin. It is redrawn with `ResizeObserver` and on scroll, and it uses
-`pointer-events: none`. It is decorative and `aria-hidden`; the inspector panel
-is the accessible representation of the same values.
+The layer is absolutely positioned inside the scrolling specimen surface, so
+it scrolls with the specimens and needs no scroll listener. Geometry comes
+from `getBoundingClientRect` relative to the surface, plus computed padding
+and margin. It is redrawn by a `ResizeObserver` on the surface and the
+selected element, on surface changes, and once the overlay's expand animation
+finishes: the panel is scaled while it animates, so rectangles measured then
+are wrong. It uses `pointer-events: none` and `aria-hidden`; the inspector is
+the accessible representation of the same values. With reduced motion,
+selection changes are not animated.
 
-### Token resolution
+### Live toasts and portals
+
+Toasts from the Toast band render in the overlay's toast host, above the
+specimen surface. A small fix lands before phase 2: while toasts are
+visible, the specimen surface gets bottom scroll padding equal to the toast
+stack's height, so live toasts no longer cover the Toast band's lower buttons
+or a selection. Turning Information mode on leaves visible toasts alone;
+they are not targets (the static Toast in the band is). Trigger specimens
+cannot open their portal surfaces while specimens are `inert`, so open Dialog
+and ActionMenu surfaces are inspected through phase 4's static specimens.
+
+### Token resolution (phase 3)
 
 `getComputedStyle` returns resolved values (`20px`), not the `var()` that
 produced them. Token annotations therefore come from the CSSOM:
@@ -254,96 +319,133 @@ produced them. Token annotations therefore come from the CSSOM:
    pseudo-class rules (`:hover`, `:active`, `:focus-visible`) unless the
    element currently matches them.
 
+Each row in the element view then shows the rendered value and, when one
+exists, the token that produced it:
+
+```text
+Padding right   20px   --base-ref-space-5
+Background      #111   --base-color-text-primary
+```
+
 This is a deliberate approximation of the cascade, not a reimplementation of
 it. When the resolver cannot attribute a value, the inspector shows the
 rendered value with no token rather than guessing. The resolver is a pure
 function of (element, rule list), so it can be unit tested without a browser
-layout engine.
+layout engine. Surface attributes (`data-base-theme`) on the specimen surface
+are part of what the element matches, so Black resolves to dark tokens.
 
 A useful side effect: the annotations make raw `--base-ref-*` use and
 unexplained literal values visible, which supports the `DESIGN.md` section 4
 rule that components consume semantic tokens.
 
-## Overlay components on the canvas
+## Open surfaces in the detail overlay (phase 4)
 
-Dialog, ActionMenu, and Toast appear twice:
+Dialog, ActionMenu, and Toast appear twice in their overlays:
 
 - **Trigger specimen:** a button that opens the real portal-rendered component
   exactly as consumers use it.
-- **Static specimen:** the open surface rendered inside the band so it can be
+- **Static specimen:** the open surface rendered inside a band so it can be
   compared and inspected.
 
-Toast's static specimen is straightforward: `Toast` is exported as a plain
-component. Dialog and ActionMenu already accept `portalContainer`, but both are
-modal Radix surfaces. A permanently open instance would trap focus, lock
-scroll, and make the rest of the canvas inert.
+Toast already has a static specimen: the Toast band renders the exported
+`Toast` in its anatomy stage. Dialog and ActionMenu are modal Radix surfaces
+(ActionMenu uses Radix's default modal dropdown and does not expose
+`modal`). A permanently open instance inside the detail overlay would trap
+focus and fight the overlay's own modal dialog.
 
-Recommended approach: render each static modal specimen in a same-origin
-`<iframe>` that loads a lab-only frame route (`#/frame/dialog`) with the same
-stylesheet and surface attribute. Modal behavior stays contained in the frame.
-The inspector and overlay can reach into a same-origin frame document, so
-Information mode still works. The alternative, a visual replica of the open
-surface, is rejected because it would stop rendering the production
-component.
+Approach: render each static modal specimen in a same-origin `<iframe>`
+inside its band, loading a lab-only frame route (`#/frame/dialog`,
+`#/frame/action-menu`) with the same stylesheet and the current surface
+attribute. Modal behavior stays contained in the frame. Information mode
+reaches into the frame document: its targets join the capture layer in DOM
+order, and the measurement layer offsets the frame element's rectangles by
+the iframe's position on the surface. Phase 3's resolver reads the frame
+document's style sheets. A visual replica of the open surface stays
+rejected, because it would stop rendering the production component.
+
+The Dialog and ActionMenu cards on the grid currently preview only their
+triggers (a button and a small "···" icon). Phase 4 replaces those previews
+with the same static frame specimen, scaled to fit the card and `inert`.
 
 ## Accessibility
 
 - The skip link is retained and targets the canvas.
 - Category tabs use the ARIA tabs pattern (`tablist`, `tab`, `tabpanel`,
   arrow-key movement, roving tabindex).
-- The surface control and the Information toggle are `aria-pressed` button
-  groups, matching the existing `ThemeControl`.
+- The surface control is an `aria-pressed` button group; the Information
+  toggle is a single `aria-pressed` button in the overlay header.
 - Band labels are headings, so screen-reader heading navigation lists bands.
-- Inspector updates are not announced on every hover. A selection change
-  updates a polite live region with the element name.
-- Focus visibility is verified on all three surfaces. Lab chrome must not
-  override package focus styles on specimens.
-- The overlay respects reduced motion (no animated transitions between
-  selections).
+- Inspector updates are not announced on hover. A selection change updates a
+  polite live region inside the overlay with the element name.
+- Escape clears a selection before it closes the overlay, and focus stays on
+  the capture target that was selected.
+- Focus visibility is verified on all three surfaces, including capture
+  targets. Lab chrome must not override package focus styles on specimens.
+- The measurement layer respects reduced motion (no animated transitions
+  between selections).
 
 ## Testing
 
 Behavior changes start with failing tests in the existing lab test files:
 
-- `lab-routing.test.tsx`: tab and band resolution, redirects from every
-  CLB-703 URL, unknown-path fallback, `replaceState` versus push behavior.
-- `lab-documents.test.tsx` (renamed or replaced): every public export appears
-  in at least one band; every band's `componentId` has docs; every docs entry
-  has props and accessibility notes.
-- New `lab-inspector.test.tsx`: band selection shows docs; Information mode
-  makes specimens inert; keyboard selection through capture targets; Escape
-  clears; turning the mode off restores interaction.
-- New unit tests for the token resolver against fixture rule lists, including
-  `var()` chains, specificity ties, and unmatched pseudo-classes.
-- `vitest-axe` on each tab, with Information mode both off and on.
+- `lab-routing.test.tsx`: unchanged by phase 2; Information mode is not in
+  the URL.
+- `lab-canvas.test.tsx`: the toggle appears only in the overlay header and
+  starts off; it stays on across overlays and resets on remount.
+- New `lab-information.test.tsx`: the mode makes the specimens `inert` and
+  adds one capture target per inspectable element; Tab reaches targets in DOM
+  order; Enter selects and fills the element view; Escape clears, then a
+  second Escape closes the overlay; turning the mode off restores interaction
+  and the docs view; surface changes recompute values.
+- A catalog test: every `base-component:` stylesheet has a target selector.
+- Phase 3: unit tests for the token resolver against fixture rule lists,
+  including `var()` chains, specificity ties, and unmatched pseudo-classes.
+- `vitest-axe` on an open overlay with Information mode both off and on.
 
-Visual review of all tabs on all three surfaces happens in `pnpm lab:dev`.
+jsdom has no layout, so measurement-layer geometry is checked in Chromium
+during `pnpm lab:dev` review at 1280px and 390px, on all three surfaces.
 `pnpm verify` and `pnpm tsc --noEmit` gate each phase.
 
 ## Delivery phases
 
 Each phase is a separate PR that leaves the lab shippable.
 
-1. **Canvas shell.** Top bar, tabs, surface control, bands, registry split,
-   inspector with component docs, URL redirects. Remove the sidebar and
-   per-component documents. This reaches content parity with CLB-703.
-2. **Information mode.** Capture layer, keyboard picking, computed values in
-   the inspector, overlay.
-3. **Token annotations.** CSSOM resolver and token column.
-4. **Static overlays.** Frame route and iframe static specimens for Dialog and
-   ActionMenu, plus the static Toast specimen.
+1. **Canvas shell (CLB-797, done).** Top bar, tabs, surface control, card
+   grid, detail overlay with bands and the docs inspector, URL redirects.
+2. **Information mode (CLB-798).** Overlay-header toggle, capture layer and
+   keyboard targets, element view with computed values, measurement layer.
+3. **Token annotations (CLB-799).** CSSOM resolver and the token column in
+   the element view.
+4. **Static overlays (CLB-800).** Frame route and iframe static specimens for
+   Dialog and ActionMenu inside their detail overlays, with Information mode
+   reaching into the frame, and the same frames as those cards' previews.
+
+A small lab fix for live toasts covering the Toast band ships before phase 2.
 
 ## Resolved decisions
 
-Recorded in CLB-796:
+Recorded in CLB-796 and CLB-797:
 
 - Black always means the dark theme.
 - Information mode ships in the production `lab:build`, off by default.
 - The tab grouping above is accepted as proposed.
-- The lab chrome (top bar and inspector) stays in a fixed theme regardless of
-  the selected surface.
+- The lab chrome (top bar, overlay header, inspector) stays in a fixed theme
+  regardless of the selected surface.
+- Components are picked from a card grid and reviewed in a modal detail
+  overlay (approved 2026-10-17, shipped in PR 20).
+
+Approved by Caleb on 2026-12-12 for phase 2 onward:
+
+- Below 900px, Information mode pins the element view as a bottom sheet.
+- Foundations elements with `.base-type-*`, `.base-focus-ring`, or
+  `.base-press` are inspectable; lab swatches are not.
+- Live toasts covering the Toast band are fixed in a small PR before phase 2.
+- Phase 4's static frames also serve as the Dialog and ActionMenu card
+  previews.
+- Agentation stays outside the overlay. It sits under the modal's backdrop,
+  so it cannot annotate overlay content and cannot conflict with the capture
+  layer.
 
 ## Open questions
 
-- Does the Agentation dev tool still need to be present on the canvas, and does
-  its UI conflict with the Information-mode capture layer? Revisit in phase 2.
+None.
