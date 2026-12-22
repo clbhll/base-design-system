@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -29,4 +29,20 @@ it("lets the visual pass edit the message and independently remove both optional
   await user.click(screen.getByRole("checkbox", { name: "Trailing button" }));
   expect(preview.queryByRole("button")).not.toBeInTheDocument();
   expect(preview.getByText("Photo removed.")).toBeVisible();
+});
+
+it("pads the overlay so live toasts can be scrolled clear of the Toast band", async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, "", "#/feedback/toast");
+  render(<App />);
+  const panel = screen.getByTestId("lab-overlay-surface").closest(".lab-overlay-panel");
+  const clearance = () =>
+    (panel as HTMLElement).style.getPropertyValue("--lab-toast-clearance");
+
+  expect(clearance()).toBe("");
+  await user.click(screen.getByRole("button", { name: "Show toast" }));
+  await waitFor(() => expect(Number.parseFloat(clearance())).toBeGreaterThan(0));
+
+  await user.click(screen.getByRole("button", { name: "Dismiss all" }));
+  await waitFor(() => expect(clearance()).toBe("0px"));
 });
